@@ -37,6 +37,7 @@ import com.tonbiattack.noisemesh.measurement.MeasurementService
 import com.tonbiattack.noisemesh.measurement.SensorPhase
 import com.tonbiattack.noisemesh.measurement.SensorStateStore
 import com.tonbiattack.noisemesh.measurement.SensorUiState
+import com.tonbiattack.noisemesh.event.DetectedEvent
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -127,8 +128,39 @@ private fun SensorScreen(
         }
 
         LevelCard(state)
+        EventsCard(state)
         AudioConfigCard(state)
     }
+}
+
+@Composable
+private fun EventsCard(state: SensorUiState) {
+    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text("検出イベント（未校正 dBFS）", fontWeight = FontWeight.Bold)
+            if (state.recentEvents.isEmpty()) {
+                Text("まだイベントはありません。")
+            } else {
+                Text("検出件数: ${state.eventCount} 件（直近 ${state.recentEvents.size} 件を表示）")
+                state.recentEvents.forEach { event ->
+                    Text(
+                        text = formatEvent(event, timeFormat),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            Text("閾値: 開始 ${"%.1f".format(com.tonbiattack.noisemesh.event.EventThresholds().startDbfs)} dBFS / 終了 ${"%.1f".format(com.tonbiattack.noisemesh.event.EventThresholds().endDbfs)} dBFS（設定可能）", style = MaterialTheme.typography.bodySmall)
+            Text("イベントは音源や人物を特定しません。", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private fun formatEvent(event: DetectedEvent, timeFormat: SimpleDateFormat): String {
+    val start = timeFormat.format(Date(event.startedAtMs))
+    val end = event.endedAtMs?.let { timeFormat.format(Date(it)) } ?: "継続中"
+    val flags = event.qualityFlags.joinToString(", ") { it.wireName }.ifEmpty { "なし" }
+    return "$start–$end ピーク ${"%.1f".format(event.peakDbfs)} dBFS / 閾値 ${"%.1f".format(event.thresholdDbfs)} dBFS / 品質 $flags"
 }
 
 @Composable

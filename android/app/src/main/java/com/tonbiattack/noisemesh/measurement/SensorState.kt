@@ -2,6 +2,7 @@ package com.tonbiattack.noisemesh.measurement
 
 import com.tonbiattack.noisemesh.audio.AudioConfig
 import com.tonbiattack.noisemesh.audio.QualityFlag
+import com.tonbiattack.noisemesh.event.DetectedEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,8 @@ data class SensorUiState(
     val latest: LatestLevel? = null,
     val audioConfig: AudioConfig? = null,
     val measurementsCaptured: Long = 0,
+    val eventCount: Long = 0,
+    val recentEvents: List<DetectedEvent> = emptyList(),
 )
 
 /**
