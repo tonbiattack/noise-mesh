@@ -8,7 +8,8 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_THRESHOLDS = {
     "start_dbfs": -30.0,
@@ -62,6 +63,8 @@ class Settings:
     contracts_dir: Path | None = None
     retention_measurements_days: int = 30
     retention_events_days: int = 90
+    timezone: str = "Asia/Tokyo"
+    web_dir: Path | None = None
     offline_after_seconds: int = 180
     clock_skew_threshold_seconds: int = 300
     rate_limit_per_minute: int = 120
@@ -77,6 +80,11 @@ class Settings:
             self.admin_token = _resolve_admin_token(self.db_path.parent)
         if self.contracts_dir is not None:
             self.contracts_dir = Path(self.contracts_dir)
+        if self.web_dir is not None:
+            self.web_dir = Path(self.web_dir)
+        validate_timezone(self.timezone)
+        validate_retention_days(self.retention_measurements_days, "retention_measurements_days")
+        validate_retention_days(self.retention_events_days, "retention_events_days")
 
 
 def is_loopback_host(host: str) -> bool:
@@ -112,11 +120,43 @@ THRESHOLD_KEYS = (
 )
 
 
+def validate_timezone(value: str) -> str:
+    """Accept only IANA timezone names (used for display settings, never for storage)."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("timezone must be a non-empty IANA name")
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, KeyError) as exc:
+        raise ValueError(f"unknown timezone: {value}") from exc
+    return value
+
+
+def validate_retention_days(value: Any, name: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > 3650:
+        raise ValueError(f"{name} must be an integer between 1 and 3650")
+    return value
+
+
 def validate_thresholds(thresholds: dict) -> None:
     """Enforce server-side threshold rules that JSON Schema cannot express."""
-    if set(thresholds) != set(THRESHOLD_KEYS):
+    if not isinstance(thresholds, dict) or set(thresholds) != set(THRESHOLD_KEYS):
         raise ValueError("thresholds must contain exactly the expected keys")
+    for key in ("start_dbfs", "end_dbfs"):
+        value = thresholds[key]
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            raise ValueError(f"{key} must be a number")
+        if not (-160 <= value <= 0):
+            raise ValueError("threshold dBFS values must be between -160 and 0")
+    for key, maximum in (
+        ("start_hold_ms", 60000),
+        ("end_hold_ms", 600000),
+        ("merge_gap_ms", 600000),
+        ("cooldown_ms", 600000),
+    ):
+        value = thresholds[key]
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError(f"{key} must be an integer")
+        if not (0 <= value <= maximum):
+            raise ValueError(f"{key} must be between 0 and {maximum}")
     if thresholds["end_dbfs"] > thresholds["start_dbfs"]:
         raise ValueError("end_dbfs must be <= start_dbfs")
-    if not (-160 <= thresholds["start_dbfs"] <= 0 and -160 <= thresholds["end_dbfs"] <= 0):
-        raise ValueError("threshold dBFS values must be between -160 and 0")

@@ -12,15 +12,19 @@ import threading
 import time
 from collections import deque
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .contracts_validation import validate_document
 from .store import Store
 from .timeutil import format_utc
+
+WEB_DIST_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 CSV_COLUMNS = [
     "record_type",
@@ -217,6 +221,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def cleanup(_: None = Depends(require_admin)) -> dict[str, Any]:
         return store.cleanup_expired(settings.now())
 
+    @app.get("/api/v1/admin/settings")
+    def get_app_settings(_: None = Depends(require_admin)) -> dict[str, Any]:
+        return {
+            "version": 1,
+            "server_time": format_utc(settings.now()),
+            "settings": store.app_settings(),
+        }
+
+    @app.patch("/api/v1/admin/settings")
+    async def patch_app_settings(
+        request: Request, _: None = Depends(require_admin)
+    ) -> dict[str, Any]:
+        document = await read_json_body(request)
+        try:
+            updated = store.update_app_settings(document)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "version": 1,
+            "server_time": format_utc(settings.now()),
+            "settings": updated,
+        }
+
+    @app.patch("/api/v1/admin/sensors/{sensor_id}/thresholds")
+    async def patch_sensor_thresholds(
+        sensor_id: str, request: Request, _: None = Depends(require_admin)
+    ) -> dict[str, Any]:
+        document = await read_json_body(request)
+        thresholds = (
+            document.get("thresholds")
+            if isinstance(document, dict) and "thresholds" in document
+            else document
+        )
+        try:
+            updated = store.update_sensor_thresholds(sensor_id, thresholds)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if updated is None:
+            raise HTTPException(status_code=404, detail="sensor not found")
+        return {"version": 1, "server_time": format_utc(settings.now()), **updated}
+
     # --- pairing -------------------------------------------------------------
 
     @app.post("/api/v1/pair")
@@ -381,5 +426,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": 'attachment; filename="noise-mesh-export.csv"'},
         )
+
+    static_dir = settings.web_dir or WEB_DIST_DIR
+    if settings.web_dir is not None and not static_dir.is_dir():
+        raise ValueError(f"web_dir does not exist: {static_dir}")
+    if static_dir.is_dir():
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="web")
 
     return app
