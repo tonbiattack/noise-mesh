@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import OverviewView from './components/OverviewView.vue'
 import TimelineView from './components/TimelineView.vue'
 import EventsView from './components/EventsView.vue'
+import TagsView from './components/TagsView.vue'
 import ExportView from './components/ExportView.vue'
 import { ApiClient, ApiError } from './api'
 import type { Filters } from './filters'
@@ -158,6 +159,7 @@ describe('TimelineView states', () => {
         next_cursor: null,
       }),
       getEvents: vi.fn().mockResolvedValue({ events: [], next_cursor: null }),
+      getTags: vi.fn().mockResolvedValue({ tags: [], next_cursor: null }),
     } as unknown as ApiClient
     const sensors = [
       { sensor_id: 's1', room: 'Living', display_name: 'リビング' },
@@ -178,6 +180,7 @@ describe('TimelineView states', () => {
     const api = {
       getMeasurements: vi.fn().mockResolvedValue({ measurements: [], next_cursor: null }),
       getEvents: vi.fn().mockResolvedValue({ events: [], next_cursor: null }),
+      getTags: vi.fn().mockResolvedValue({ tags: [], next_cursor: null }),
     } as unknown as ApiClient
     const wrapper = mount(TimelineView, {
       props: { api, filters, sensors: [], timezone: 'Asia/Tokyo' },
@@ -188,6 +191,7 @@ describe('TimelineView states', () => {
     const unauthorized = {
       getMeasurements: vi.fn().mockRejectedValue(new ApiError(401, 'invalid', '管理者トークンが無効')),
       getEvents: vi.fn().mockResolvedValue({ events: [], next_cursor: null }),
+      getTags: vi.fn().mockResolvedValue({ tags: [], next_cursor: null }),
     } as unknown as ApiClient
     const second = mount(TimelineView, {
       props: { api: unauthorized, filters, sensors: [], timezone: 'Asia/Tokyo' },
@@ -217,6 +221,93 @@ describe('EventsView states', () => {
     })
     await flushPromises()
     expect(second.emitted('unauthorized')).toBeTruthy()
+  })
+})
+
+describe('TagsView states', () => {
+  const tag = {
+    id: 'tag-1',
+    sensor_id: null,
+    label: '騒音を感じた',
+    note: 'テレビの音',
+    started_at: '2026-12-27T10:00:00Z',
+    ended_at: '2026-12-27T10:05:00Z',
+    created_at: '2026-12-27T10:06:00Z',
+    updated_at: '2026-12-27T10:06:00Z',
+  }
+
+  it('lists tags with the subjective disclaimer and creates a tag', async () => {
+    const createTag = vi.fn().mockResolvedValue({ version: 1, tag })
+    const api = {
+      getTags: vi.fn().mockResolvedValue({ tags: [tag], next_cursor: null }),
+      createTag,
+    } as unknown as ApiClient
+    const wrapper = mount(TagsView, {
+      props: { api, filters, sensors: [], timezone: 'Asia/Tokyo' },
+    })
+    expect(wrapper.text()).toContain('タグを読み込み中')
+    await flushPromises()
+    expect(wrapper.text()).toContain('騒音を感じた')
+    expect(wrapper.text()).toContain('dB SPL / dBA の測定値ではなく')
+    expect(wrapper.text()).toContain('すべての端末')
+
+    await wrapper.get('#tag-label').setValue('夜間の話し声')
+    await wrapper.get('#tag-note').setValue('隣室から')
+    await wrapper.get('#tag-started').setValue('2026-12-27T19:00')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(createTag).toHaveBeenCalledTimes(1)
+    const payload = createTag.mock.calls[0][0]
+    expect(payload.label).toBe('夜間の話し声')
+    expect(payload.note).toBe('隣室から')
+    expect(payload.started_at).toBe('2026-12-27T10:00:00.000Z')
+    expect(payload.ended_at).toBeNull()
+    expect(payload.sensor_id).toBeNull()
+    expect(wrapper.text()).toContain('タグを保存しました')
+  })
+
+  it('validates the label and shows empty and unauthorized states', async () => {
+    const api = {
+      getTags: vi.fn().mockResolvedValue({ tags: [], next_cursor: null }),
+      createTag: vi.fn(),
+    } as unknown as ApiClient
+    const wrapper = mount(TagsView, {
+      props: { api, filters, sensors: [], timezone: 'Asia/Tokyo' },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('この条件に一致するタグはありません')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.text()).toContain('ラベルを入力してください')
+    expect(api.createTag).not.toHaveBeenCalled()
+
+    const unauthorized = {
+      getTags: vi.fn().mockRejectedValue(new ApiError(401, 'invalid', '管理者トークンが無効')),
+    } as unknown as ApiClient
+    const second = mount(TagsView, {
+      props: { api: unauthorized, filters, sensors: [], timezone: 'Asia/Tokyo' },
+    })
+    await flushPromises()
+    expect(second.emitted('unauthorized')).toBeTruthy()
+  })
+
+  it('requires a second press before deleting a tag', async () => {
+    const deleteTag = vi.fn().mockResolvedValue({ version: 1, deleted: true, id: tag.id })
+    const api = {
+      getTags: vi.fn().mockResolvedValue({ tags: [tag], next_cursor: null }),
+      deleteTag,
+    } as unknown as ApiClient
+    const wrapper = mount(TagsView, {
+      props: { api, filters, sensors: [], timezone: 'Asia/Tokyo' },
+    })
+    await flushPromises()
+    const deleteButton = wrapper.findAll('button').find((button) => button.text() === '削除')
+    expect(deleteButton).toBeDefined()
+    await deleteButton!.trigger('click')
+    expect(deleteTag).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('もう一度押して削除')
+    await wrapper.findAll('button').find((button) => button.text() === 'もう一度押して削除')!.trigger('click')
+    await flushPromises()
+    expect(deleteTag).toHaveBeenCalledWith(tag.id)
   })
 })
 

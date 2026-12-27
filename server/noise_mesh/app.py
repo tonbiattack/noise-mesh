@@ -40,9 +40,13 @@ CSV_COLUMNS = [
     "peak_dbfs",
     "threshold_dbfs",
     "quality_flags",
+    "label",
+    "note",
+    "created_at",
     "unit",
 ]
 CSV_UNIT = "dBFS (uncalibrated relative digital level; not dB SPL / dBA)"
+CSV_TAG_UNIT = "manual tag (subjective; not dB SPL / dBA)"
 
 
 class RateLimiter:
@@ -221,6 +225,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def cleanup(_: None = Depends(require_admin)) -> dict[str, Any]:
         return store.cleanup_expired(settings.now())
 
+    @app.post("/api/v1/admin/tags", status_code=201)
+    async def create_tag(request: Request, _: None = Depends(require_admin)) -> dict[str, Any]:
+        document = await read_json_body(request)
+        try:
+            tag = store.create_tag(document, settings.now())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"version": 1, "tag": tag}
+
+    @app.patch("/api/v1/admin/tags/{tag_id}")
+    async def update_tag(
+        tag_id: str, request: Request, _: None = Depends(require_admin)
+    ) -> dict[str, Any]:
+        document = await read_json_body(request)
+        try:
+            tag = store.update_tag(tag_id, document, settings.now())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if tag is None:
+            raise HTTPException(status_code=404, detail="tag not found")
+        return {"version": 1, "tag": tag}
+
+    @app.delete("/api/v1/admin/tags/{tag_id}")
+    def delete_tag(tag_id: str, _: None = Depends(require_admin)) -> dict[str, Any]:
+        if not store.delete_tag(tag_id):
+            raise HTTPException(status_code=404, detail="tag not found")
+        return {"version": 1, "deleted": True, "id": tag_id}
+
     @app.get("/api/v1/admin/settings")
     def get_app_settings(_: None = Depends(require_admin)) -> dict[str, Any]:
         return {
@@ -363,6 +395,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "unit": "dBFS",
         }
 
+    @app.get("/api/v1/tags")
+    def get_tags(
+        params: dict[str, Any] = Depends(query_params),
+        _: None = Depends(require_admin),
+    ) -> dict[str, Any]:
+        try:
+            items, next_cursor = store.query_tags(**params)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "version": 1,
+            "server_time": format_utc(settings.now()),
+            "tags": items,
+            "next_cursor": next_cursor,
+        }
+
     @app.get("/api/v1/summary")
     def get_summary(_: None = Depends(require_admin)) -> dict[str, Any]:
         return store.summary(settings.now())
@@ -379,6 +427,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             measurements, _ = store.query_measurements(**filters)
             events, _ = store.query_events(**filters)
+            tags, _ = store.query_tags(**filters)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -412,6 +461,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "threshold_dbfs": item["threshold_dbfs"],
                     "quality_flags": ";".join(item["quality_flags"]),
                     "unit": CSV_UNIT,
+                }
+            )
+        for item in tags:
+            rows.append(
+                {
+                    "record_type": "tag",
+                    "sensor_id": item["sensor_id"] or "",
+                    "id": item["id"],
+                    "started_at": item["started_at"],
+                    "ended_at": item["ended_at"] or "",
+                    "label": item["label"],
+                    "note": item["note"],
+                    "created_at": item["created_at"],
+                    "unit": CSV_TAG_UNIT,
                 }
             )
         rows.sort(key=lambda r: (r.get("captured_at") or r.get("started_at") or "", r["sensor_id"]))

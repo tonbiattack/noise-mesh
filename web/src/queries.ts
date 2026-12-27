@@ -1,6 +1,6 @@
 import type { ApiClient } from './api'
 import { buildFilterParams, queryTargets, type Filters } from './filters'
-import type { Measurement, SensorEvent } from './types'
+import type { Measurement, SensorEvent, Tag } from './types'
 
 const PAGE_LIMIT = 500
 const MAX_PAGES = 40
@@ -46,6 +46,30 @@ export function collectEvents(client: ApiClient, filters: Filters): Promise<Coll
     const response = await client.getEvents(params)
     return { items: response.events, nextCursor: response.next_cursor }
   })
+}
+
+/**
+ * Tags are fetched without a sensor_id filter so that tags recorded for "all
+ * sensors" (sensor_id = null) are not lost; sensor selection is applied here.
+ */
+export async function collectTags(client: ApiClient, filters: Filters): Promise<Collected<Tag>> {
+  const items: Tag[] = []
+  let truncated = false
+  let cursor: string | null = null
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const params = buildFilterParams(filters, { sensorId: null, limit: PAGE_LIMIT, cursor })
+    const response = await client.getTags(params)
+    items.push(...response.tags)
+    if (!response.next_cursor) break
+    cursor = response.next_cursor
+    if (page === MAX_PAGES - 1) truncated = true
+  }
+  const selected = new Set(filters.sensorIds)
+  const filtered =
+    selected.size > 0
+      ? items.filter((tag) => tag.sensor_id === null || selected.has(tag.sensor_id))
+      : items
+  return { items: filtered, truncated }
 }
 
 /**

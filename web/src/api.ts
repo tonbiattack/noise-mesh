@@ -11,6 +11,9 @@ import type {
   SensorThresholdsResponse,
   SettingsResponse,
   SummaryResponse,
+  TagPayload,
+  TagResponse,
+  TagsResponse,
   Thresholds,
 } from './types'
 
@@ -166,6 +169,30 @@ export class ApiClient {
 
   getEvents(params: URLSearchParams): Promise<EventsResponse> {
     return this.json<EventsResponse>(`/api/v1/events?${params.toString()}`)
+  }
+
+  getTags(params: URLSearchParams): Promise<TagsResponse> {
+    return this.json<TagsResponse>(`/api/v1/tags?${params.toString()}`)
+  }
+
+  createTag(payload: TagPayload): Promise<TagResponse> {
+    return this.json<TagResponse>('/api/v1/admin/tags', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: 1, ...payload }),
+    })
+  }
+
+  updateTag(id: string, payload: Partial<TagPayload>): Promise<TagResponse> {
+    return this.json<TagResponse>(`/api/v1/admin/tags/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  }
+
+  deleteTag(id: string): Promise<{ version: number; deleted: boolean; id: string }> {
+    return this.json(`/api/v1/admin/tags/${encodeURIComponent(id)}`, { method: 'DELETE' })
   }
 
   /** CSV response is text/csv with the same filter params as /events and /measurements. */

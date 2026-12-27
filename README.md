@@ -47,17 +47,19 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 
 - FastAPI + SQLite (WAL) で、登録コードの発行・失効、センサー専用トークンの発行（サーバーには SHA-256 ハッシュのみ保存）と失効、センサー認証による `POST /api/v1/ingest` を実装しています。
 - `POST /api/v1/ingest` は JSON Schema 検証、最大 300 件・1 MiB 上限、sensor ごとの rate limit（120 回/分）、`sensor_id` の権限照合、`sensor_id + session_id + seq` による冪等保存、UTC 時刻と受信時刻の記録、時刻異常の `time_uncertain` 付与を行います。
-- 管理者認証（`Authorization: Bearer <admin token>`）で `GET /api/v1/sensors`、`GET /api/v1/measurements`、`GET /api/v1/events`、`GET /api/v1/summary`、`GET /api/v1/export.csv`（`sensor_id` / `from` / `to` / `cursor` / `limit`、UTC 半開区間、CSV 式インジェクション対策、単位は未校正 dBFS）を提供します。
+- 管理者認証（`Authorization: Bearer <admin token>`）で `GET /api/v1/sensors`、`GET /api/v1/measurements`、`GET /api/v1/events`、`GET /api/v1/summary`、`GET /api/v1/tags`、`GET /api/v1/export.csv`（`sensor_id` / `from` / `to` / `cursor` / `limit`、UTC 半開区間、CSV 式インジェクション対策、単位は未校正 dBFS）を提供します。
+- 手動タグ API（`POST /api/v1/admin/tags`、`PATCH /api/v1/admin/tags/{tag_id}`、`DELETE /api/v1/admin/tags/{tag_id}`）で、騒音を感じた時間をラベル・メモ・任意の対象端末付きで記録できます。タグは主観的な記録であり、dB SPL / dBA の測定値や発生源・人物の特定ではありません。CSV には `record_type=tag` 行として出力されます。
 - `GET/PATCH /api/v1/admin/settings` で表示タイムゾーン（IANA）と計測値・イベントの保持日数（1〜3650日、初期値 30日 / 90日）を取得・変更できます。変更は SQLite に保存され、`POST /api/v1/admin/cleanup` の保持期限適用に反映されます。
 - `PATCH /api/v1/admin/sensors/{sensor_id}/thresholds` で端末ごとの閾値（開始/終了 dBFS、開始/終了の継続時間、結合間隔、クールダウン）を更新できます。
 - 管理者 token は `NOISE_MESH_ADMIN_TOKEN` か、データディレクトリの `admin-token.txt`（初回起動時に自動生成）から読み込みます。
 - HTTP はループバックのみ許可し、LAN へ公開する場合は `--ssl-certfile` / `--ssl-keyfile` による TLS が必須です（HTTP のまま LAN バインドしようとすると起動を拒否します）。
-- Web（`web/dist` をビルド済みなら同一オリジンで配信）は Overview / Timeline / Events / 設定 / Export を提供します。管理者トークンを入力すると sessionStorage にのみ保持し、API 呼び出しは `Authorization` ヘッダで送ります。
+- Web（`web/dist` をビルド済みなら同一オリジンで配信）は Overview / Timeline / Events / タグ / 設定 / Export を提供します。管理者トークンを入力すると sessionStorage にのみ保持し、API 呼び出しは `Authorization` ヘッダで送ります。
   - Overview: 端末一覧・最新 RMS/ピーク（未校正 dBFS）・接続状態（3 分無受信で offline）・最終更新・品質フラグ・計測/イベント件数。
-  - Timeline: 期間・端末フィルターで計測値とイベントを取得し、端末ごとに別レーンでグラフ表示（系列を混在させない）、欠測・`gap` フラグ区間をハッチ表示。
+  - Timeline: 期間・端末フィルターで計測値とイベントを取得し、端末ごとに別レーンでグラフ表示（系列を混在させない）、欠測・`gap` フラグ区間をハッチ表示。手動タグは該当レーンに帯で表示します。
   - Events: 同じフィルターのイベント一覧（ピーク、閾値、継続時間、品質、候補分類）と端末ごとのページング。
+  - タグ: 騒音を感じた時間を開始/終了時刻（表示タイムゾーンで入力し UTC 保存）・ラベル・メモ・対象端末付きで作成・編集・削除。期間・端末フィルターに連動し、主観的な記録であることを明示します。
   - 設定: 表示タイムゾーン・保持日数、ペアリングコードの発行/失効、端末の失効、端末別閾値、保持期限の即時適用。
-  - Export: タイムライン・イベントと同じ期間・端末条件で CSV を生成し、ブラウザで保存（選択端末ごとに 1 ファイル）。内容は計測値とイベント、日時は UTC、単位は未校正 dBFS。
+  - Export: タイムライン・イベント・タグと同じ期間・端末条件で CSV を生成し、ブラウザで保存（選択端末ごとに 1 ファイル）。内容は計測値・イベント・タグ、日時は UTC、単位は未校正 dBFS（タグ行は主観的な記録である旨を単位列に明記）。
   - 各画面は読み込み中・空データ・通信エラー・欠測・認証エラー（401/403）の状態表示を持ちます。
 
 ```powershell
