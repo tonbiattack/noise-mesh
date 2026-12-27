@@ -16,7 +16,7 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 
 ## 現在の実装状況
 
-**Pre-alpha** — 基盤と Android センサーの音量計測まで実装済みです。サーバー・Web は雛形のみで、計測値の登録・送信・集約は未実装です。
+**Pre-alpha** — 基盤、Android センサーの音量計測、PC サーバーの基本的な登録・保存・API まで実装済みです。Web は雛形のみです。
 
 - [要件定義・基本設計](docs/SPEC.md)
 - [実装タスク](https://github.com/tonbiattack/noise-mesh/issues)
@@ -39,10 +39,24 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 # 出力: android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-### サーバー / Web（雛形のみ）
+### サーバー（実装済み） / Web（雛形のみ）
 
-- サーバーは `GET /health` のみ実装しています。
+- FastAPI + SQLite (WAL) で、登録コードの発行・失効、センサー専用トークンの発行（サーバーには SHA-256 ハッシュのみ保存）と失効、センサー認証による `POST /api/v1/ingest` を実装しています。
+- `POST /api/v1/ingest` は JSON Schema 検証、最大 300 件・1 MiB 上限、sensor ごとの rate limit（120 回/分）、`sensor_id` の権限照合、`sensor_id + session_id + seq` による冪等保存、UTC 時刻と受信時刻の記録、時刻異常の `time_uncertain` 付与を行います。
+- 管理者認証（`Authorization: Bearer <admin token>`）で `GET /api/v1/sensors`、`GET /api/v1/measurements`、`GET /api/v1/events`、`GET /api/v1/summary`、`GET /api/v1/export.csv`（`sensor_id` / `from` / `to` / `cursor` / `limit`、UTC 半開区間、CSV 式インジェクション対策、単位は未校正 dBFS）を提供します。
+- 保持期間は計測値 30 日・イベント 90 日で、`POST /api/v1/admin/cleanup` で削除できます。`GET /health` は個人情報・計測値を含みません。
+- 管理者 token は `NOISE_MESH_ADMIN_TOKEN` か、データディレクトリの `admin-token.txt`（初回起動時に自動生成）から読み込みます。
+- HTTP はループバックのみ許可し、LAN へ公開する場合は `--ssl-certfile` / `--ssl-keyfile` による TLS が必須です（HTTP のまま LAN バインドしようとすると起動を拒否します）。
 - Web はビルド可能な最小画面のみ実装しています。
+
+```powershell
+# サーバー起動（既定は 127.0.0.1:8080）
+python -m pip install -e "server[dev]"
+python -m noise_mesh
+
+# LAN に TLS で公開する場合
+python -m noise_mesh --host 0.0.0.0 --port 8080 --ssl-certfile <cert.pem> --ssl-keyfile <key.pem>
+```
 
 ## 開発環境（Windows）
 
@@ -52,7 +66,7 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 # 契約テスト
 python -m pytest contracts -q
 
-# サーバー（雛形）
+# サーバー
 python -m pip install -e "server[dev]"
 python -m pytest server -q
 

@@ -14,12 +14,20 @@ python -m pip install jsonschema pytest tzdata
 python -m pytest contracts -q
 ```
 
-## Server (skeleton)
+## Server
 
 ```powershell
 python -m pip install -e "server[dev]"
 python -m pytest server -q
+
+# Run on loopback (default 127.0.0.1:8080)
+python -m noise_mesh
+
+# Publish to LAN with TLS (both files required; plain HTTP on LAN is rejected)
+python -m noise_mesh --host 0.0.0.0 --port 8080 --ssl-certfile cert.pem --ssl-keyfile key.pem
 ```
+
+The admin token is read from `NOISE_MESH_ADMIN_TOKEN` or generated on first start into the data directory (`%LOCALAPPDATA%\NoiseMesh\admin-token.txt` on Windows). Do not commit it.
 
 ## Web (skeleton)
 
