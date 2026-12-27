@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +40,9 @@ import com.tonbiattack.noisemesh.measurement.SensorPhase
 import com.tonbiattack.noisemesh.measurement.SensorStateStore
 import com.tonbiattack.noisemesh.measurement.SensorUiState
 import com.tonbiattack.noisemesh.event.DetectedEvent
+import com.tonbiattack.noisemesh.sync.SyncManager
+import com.tonbiattack.noisemesh.sync.SyncUiState
+import com.tonbiattack.noisemesh.sync.defaultAudioConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,9 +73,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 val state by SensorStateStore.state.collectAsStateWithLifecycle()
+                val syncState by SyncManager.state.collectAsStateWithLifecycle()
                 Surface(modifier = Modifier.fillMaxSize()) {
                     SensorScreen(
                         state = state,
+                        syncState = syncState,
                         hasMicPermission = hasMicPermission,
                         onStart = ::onStartPressed,
                         onStop = { MeasurementService.stop(this) },
@@ -96,6 +103,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SensorScreen(
     state: SensorUiState,
+    syncState: SyncUiState,
     hasMicPermission: Boolean,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -130,6 +138,102 @@ private fun SensorScreen(
         LevelCard(state)
         EventsCard(state)
         AudioConfigCard(state)
+        SyncCard(syncState, state)
+    }
+}
+
+@Composable
+private fun SyncCard(syncState: SyncUiState, sensorState: SensorUiState) {
+    var baseUrl by remember { mutableStateOf(syncState.baseUrl) }
+    var room by remember { mutableStateOf(syncState.room) }
+    var displayName by remember { mutableStateOf(syncState.displayName) }
+    var code by remember { mutableStateOf("") }
+    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("サーバー接続・登録", fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = baseUrl,
+                onValueChange = { baseUrl = it },
+                label = { Text("サーバー URL（https://…、localhost のみ http://）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = room,
+                onValueChange = { room = it },
+                label = { Text("部屋名") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = displayName,
+                onValueChange = { displayName = it },
+                label = { Text("表示名（任意）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                label = { Text("登録コード（XXXX-XXXX）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { SyncManager.register(code, baseUrl, room, displayName, sensorState.audioConfig ?: defaultAudioConfig()) },
+                    enabled = !syncState.pairingInProgress,
+                    modifier = Modifier.weight(1f),
+                ) { Text(if (syncState.pairingInProgress) "登録中…" else "登録") }
+                OutlinedButton(
+                    onClick = { SyncManager.updateSettings(baseUrl, room, displayName) },
+                    enabled = !syncState.pairingInProgress,
+                    modifier = Modifier.weight(1f),
+                ) { Text("設定を保存") }
+            }
+            if (syncState.paired) {
+                OutlinedButton(
+                    onClick = { SyncManager.forgetSensor() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("この端末の登録情報を削除") }
+            }
+            syncState.pairingMessage?.let { Text(it) }
+            Text(
+                if (syncState.paired) "状態: 登録済み" else "状態: 未登録",
+                fontWeight = FontWeight.Bold,
+            )
+            syncState.sensorId?.let { Text("センサー ID: $it") }
+            syncState.lastSuccessAtMs?.let {
+                Text("最終送信成功: ${timeFormat.format(Date(it))}")
+            }
+            Text("未送信キュー: ${syncState.queueSize} 件")
+            if (syncState.droppedCount > 0) {
+                val at = syncState.lastDroppedAtMs?.let { "（最終破棄 ${timeFormat.format(Date(it))}）" } ?: ""
+                Text("保持上限超過などで破棄: ${syncState.droppedCount} 件$at")
+            }
+            if (syncState.offline) {
+                Text("接続状態: オフライン（送信を再試行しています）", fontWeight = FontWeight.Bold)
+            } else if (syncState.paired) {
+                Text("接続状態: オンライン")
+            }
+            syncState.lastError?.let {
+                Text("送信エラー: $it", style = MaterialTheme.typography.bodySmall)
+            }
+            syncState.thresholds?.let { t ->
+                Text(
+                    "サーバー閾値: 開始 ${"%.1f".format(t.startDbfs)} / 終了 ${"%.1f".format(t.endDbfs)} dBFS, 開始保持 ${t.startHoldMs} ms, 終了保持 ${t.endHoldMs} ms, 結合 ${t.mergeGapMs} ms, クールダウン ${t.cooldownMs} ms",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Text(
+                "1 秒値は最大 30 秒ごとにまとめて送信し、heartbeat は 60 秒ごとです。未送信分は端末内に最大 24 時間保持し、復帰後に重複なく再送します。音声そのものは送信しません。",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 

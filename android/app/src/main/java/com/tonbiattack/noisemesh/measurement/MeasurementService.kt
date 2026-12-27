@@ -19,6 +19,8 @@ import com.tonbiattack.noisemesh.event.BurstDetector
 import com.tonbiattack.noisemesh.event.DetectedEvent
 import com.tonbiattack.noisemesh.event.EventThresholds
 import com.tonbiattack.noisemesh.event.toTimedWindows
+import com.tonbiattack.noisemesh.sync.SensorThresholdsHolder
+import com.tonbiattack.noisemesh.sync.SyncManager
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -64,7 +66,14 @@ class MeasurementService : Service() {
         stopRequested.set(false)
         SensorStateStore.update { it.copy(phase = SensorPhase.STARTING, message = null) }
         val source = AndroidPcmSource(sampleRateHz = SAMPLE_RATE_HZ)
-        val detector = BurstDetector(EventThresholds())
+        val detector = BurstDetector(SensorThresholdsHolder.value)
+        val eventSeqBySession = mutableMapOf<String, Long>()
+        var lastSessionId: String? = null
+        fun nextEventSeq(sessionId: String): Long {
+            val seq = eventSeqBySession[sessionId] ?: 0L
+            eventSeqBySession[sessionId] = seq + 1
+            return seq
+        }
         val newEngine = MeasurementEngine(
             source = source,
             listener = object : MeasurementEngine.Listener {
@@ -104,12 +113,19 @@ class MeasurementService : Service() {
                         )
                     }
                     updateNotification()
-                    // Issue #5 attaches persistence/upload here. Until then samples stay in memory only.
+                    // Queue the 1-second aggregate and any finalized events for upload. Only the
+                    // derived metrics leave the device; PCM is discarded in memory by the engine.
+                    SyncManager.enqueueMeasurement(sample)
+                    lastSessionId = sample.sessionId
+                    newEvents.forEach { event ->
+                        SyncManager.enqueueEvent(sample.sessionId, nextEventSeq(sample.sessionId), event)
+                    }
                 }
             },
             sampleRateHz = SAMPLE_RATE_HZ,
         )
         engine = newEngine
+        SyncManager.onServiceStarted()
         worker = thread(name = "noise-mesh-measurement", isDaemon = true) {
             try {
                 newEngine.open()
@@ -132,6 +148,12 @@ class MeasurementService : Service() {
             } finally {
                 val remainingEvents = detector.flush()
                 if (remainingEvents.isNotEmpty()) {
+                    val sessionId = lastSessionId ?: SensorStateStore.state.value.sessionId
+                    if (sessionId != null) {
+                        remainingEvents.forEach { event ->
+                            SyncManager.enqueueEvent(sessionId, nextEventSeq(sessionId), event)
+                        }
+                    }
                     SensorStateStore.update { state ->
                         state.copy(
                             eventCount = state.eventCount + remainingEvents.size,
@@ -143,6 +165,7 @@ class MeasurementService : Service() {
                 if (stopRequested.get()) {
                     SensorStateStore.update { it.copy(phase = SensorPhase.STOPPED, message = null) }
                 }
+                SyncManager.onServiceStopped()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
