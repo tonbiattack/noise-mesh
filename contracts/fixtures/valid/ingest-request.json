@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "sensor_id": "sensor-00000001",
+  "sent_at": "2026-12-27T09:00:30Z",
+  "measurements": [
+    {
+      "sensor_id": "sensor-00000001",
+      "session_id": "11111111-2222-4333-8444-555555555555",
+      "seq": 0,
+      "captured_at": "2026-12-27T09:00:00Z",
+      "duration_ms": 1000,
+      "rms_dbfs": -42.5,
+      "peak_dbfs": -21.25,
+      "quality_flags": []
+    },
+    {
+      "sensor_id": "sensor-00000001",
+      "session_id": "11111111-2222-4333-8444-555555555555",
+      "seq": 1,
+      "captured_at": "2026-12-27T09:00:01Z",
+      "duration_ms": 1000,
+      "rms_dbfs": -160.0,
+      "peak_dbfs": -160.0,
+      "quality_flags": ["silent"]
+    },
+    {
+      "sensor_id": "sensor-00000001",
+      "session_id": "11111111-2222-4333-8444-555555555555",
+      "seq": 2,
+      "captured_at": "2026-12-27T09:00:02Z",
+      "duration_ms": 1000,
+      "rms_dbfs": 0.0,
+      "peak_dbfs": 0.0,
+      "quality_flags": ["clipped"]
+    }
+  ],
+  "events": [
+    {
+      "sensor_id": "sensor-00000001",
+      "id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      "session_id": "11111111-2222-4333-8444-555555555555",
+      "seq": 0,
+      "started_at": "2026-12-27T09:00:10Z",
+      "ended_at": "2026-12-27T09:00:12Z",
+      "peak_dbfs": -18.0,
+      "threshold_dbfs": -30.0,
+      "quality_flags": []
+    },
+    {
+      "sensor_id": "sensor-00000001",
+      "id": "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff",
+      "session_id": "11111111-2222-4333-8444-555555555555",
+      "seq": 1,
+      "started_at": "2026-12-27T09:00:20Z",
+      "ended_at": null,
+      "peak_dbfs": -15.0,
+      "threshold_dbfs": -30.0,
+      "class_label": "unknown",
+      "confidence": 0.0,
+      "quality_flags": ["incomplete"]
+    }
+  ],
+  "heartbeats": [
+    {
+      "sensor_id": "sensor-00000001",
+      "session_id": "11111111-2222-4333-8444-555555555555",
+      "seq": 0,
+      "captured_at": "2026-12-27T09:00:25Z",
+      "battery_pct": 80,
+      "charging": true,
+      "sampling_state": "running",
+      "queue_size": 3,
+      "app_version": "0.1.0"
+    }
+  ]
+}

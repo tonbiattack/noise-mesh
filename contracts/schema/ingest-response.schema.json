@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://noise-mesh.local/contracts/v1/ingest-response.schema.json",
+  "title": "POST /api/v1/ingest response",
+  "description": "Accepted identifiers for the submitted batch. A retried item appears in accepted again and is stored once. server_time and thresholds let the sensor pick up configuration changes without another endpoint.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "accepted",
+    "server_time",
+    "thresholds"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "accepted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "measurements",
+        "events",
+        "heartbeats"
+      ],
+      "properties": {
+        "measurements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "session_id",
+              "seq"
+            ],
+            "properties": {
+              "session_id": {
+                "$ref": "common.schema.json#/$defs/uuid"
+              },
+              "seq": {
+                "$ref": "common.schema.json#/$defs/seq"
+              }
+            }
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "session_id",
+              "seq"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/$defs/uuid"
+              },
+              "session_id": {
+                "$ref": "common.schema.json#/$defs/uuid"
+              },
+              "seq": {
+                "$ref": "common.schema.json#/$defs/seq"
+              }
+            }
+          }
+        },
+        "heartbeats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "session_id",
+              "seq"
+            ],
+            "properties": {
+              "session_id": {
+                "$ref": "common.schema.json#/$defs/uuid"
+              },
+              "seq": {
+                "$ref": "common.schema.json#/$defs/seq"
+              }
+            }
+          }
+        }
+      }
+    },
+    "server_time": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "thresholds": {
+      "$ref": "common.schema.json#/$defs/thresholds"
+    }
+  }
+}

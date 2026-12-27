@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "sensor_id": "sensor-00000001",
+  "token": "nm_test_token_0000000000000000000000000000",
+  "thresholds": {
+    "start_dbfs": -30.0,
+    "end_dbfs": -36.0,
+    "start_hold_ms": 200,
+    "end_hold_ms": 1000,
+    "merge_gap_ms": 500,
+    "cooldown_ms": 2000
+  },
+  "server_time": "2026-12-27T09:00:00Z"
+}

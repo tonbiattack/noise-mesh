@@ -1,0 +1,47 @@
+# Environment / secrets — never commit real tokens, keys, recordings or measurement data
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+logs/
+*.log
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.apk
+*.aab
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node / web
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+android/**/local.properties
+*.iml
+.idea/
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db

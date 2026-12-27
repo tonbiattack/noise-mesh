@@ -4,20 +4,49 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 
 余った Android スマホを騒音センサーに変え、PC に複数地点の音量・騒音イベントを集約する OSS プロジェクトです。
 
-## Planned features
-- Android 端末で画面消灯中もユーザーが開始した計測を実施
-- 端末別の相対音量、突発音、オンライン状態、欠測を可視化
-- オフライン時の再送、CSV エクスポート
-- 将来的に音響分類、複数地点の同時イベント照合、AI 連携
+## 構成（モノレポ）
 
-## Architecture
-Android (Kotlin) → LAN / HTTPS → FastAPI + SQLite → Vue Dashboard
+| ディレクトリ | 内容 |
+|---|---|
+| `android/` | Kotlin / Jetpack Compose のセンサーアプリ（音量計測、foreground service、登録・送信・再送） |
+| `server/` | Python 3.11+ / FastAPI / SQLite (WAL) の PC サーバー（pairing、認証、時系列保存、API、CSV、TLS） |
+| `web/` | Vue 3 / TypeScript / Vite の管理画面 |
+| `contracts/` | JSON Schema (2020-12) と正常/異常 fixture |
+| `docs/` | 仕様と運用手順 |
 
-## Status
+## 現在の実装状況
+
 **Planning / pre-alpha** — 実装前です。現時点で利用できる APK やサーバーはありません。
 
 - [要件定義・基本設計](docs/SPEC.md)
 - [実装タスク](https://github.com/tonbiattack/noise-mesh/issues)
 
+## 開発環境（Windows）
+
+必要なもの: Python 3.11+、Node.js 22+、Android Studio / Android SDK（compileSdk 36）、Git。
+
+```powershell
+# 契約テスト
+python -m pytest contracts -q
+
+# サーバー（実装後に追記）
+# pip install -e server
+# python -m pytest server -q
+
+# Web（実装後に追記）
+# npm --prefix web install
+# npm --prefix web run lint
+# npm --prefix web run typecheck
+# npm --prefix web run build
+
+# Android（実装後に追記）
+# .\android\gradlew.bat -p android testDebugUnitTest
+```
+
 ## Privacy and accuracy
+
 録音音声は保存・送信しません。未校正のマイクの値は dBFS として扱い、法的証明や音源の特定は行いません。
+
+## ライセンス
+
+MIT — [LICENSE](LICENSE) を参照してください。
