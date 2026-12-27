@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://noise-mesh.local/contracts/v1/ingest-request.schema.json",
+  "title": "POST /api/v1/ingest request",
+  "description": "Body of a sensor batch. All items must carry the authenticated sensor_id. The combined number of measurements, events and heartbeats must not exceed 300 (enforced by the server) and the body size must not exceed 1 MiB.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "sensor_id",
+    "sent_at"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "sensor_id": {
+      "$ref": "common.schema.json#/$defs/sensorId"
+    },
+    "sent_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "measurements": {
+      "type": "array",
+      "maxItems": 300,
+      "items": {
+        "$ref": "common.schema.json#/$defs/measurement"
+      }
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 300,
+      "items": {
+        "$ref": "common.schema.json#/$defs/event"
+      }
+    },
+    "heartbeats": {
+      "type": "array",
+      "maxItems": 300,
+      "items": {
+        "$ref": "common.schema.json#/$defs/heartbeat"
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "measurements"
+      ],
+      "properties": {
+        "measurements": {
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "required": [
+        "events"
+      ],
+      "properties": {
+        "events": {
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "required": [
+        "heartbeats"
+      ],
+      "properties": {
+        "heartbeats": {
+          "minItems": 1
+        }
+      }
+    }
+  ]
+}

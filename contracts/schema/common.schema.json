@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://noise-mesh.local/contracts/v1/common.schema.json",
+  "title": "Noise Mesh API v1 common definitions",
+  "description": "Shared definitions for the Noise Mesh v1 contracts. All timestamps are UTC ISO 8601 with a trailing Z. dBFS values are uncalibrated digital relative levels and are never dB SPL / dBA.",
+  "$defs": {
+    "version": {
+      "const": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"
+    },
+    "timestampOrNull": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sensorId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{7,63}$"
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "dbfs": {
+      "type": "number",
+      "minimum": -160,
+      "maximum": 0
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "qualityFlag": {
+      "enum": [
+        "silent",
+        "clipped",
+        "mic_error",
+        "read_error",
+        "gap",
+        "incomplete",
+        "time_uncertain"
+      ]
+    },
+    "qualityFlags": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 7,
+      "items": {
+        "$ref": "#/$defs/qualityFlag"
+      }
+    },
+    "audioConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "sample_rate_hz",
+        "channel_count",
+        "encoding",
+        "input_processing"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "AudioRecord source name such as UNPROCESSED, MIC, VOICE_RECOGNITION or an OS-reported alternative."
+        },
+        "sample_rate_hz": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 96000
+        },
+        "channel_count": {
+          "const": 1
+        },
+        "encoding": {
+          "const": "pcm_16bit"
+        },
+        "input_processing": {
+          "enum": [
+            "unprocessed",
+            "possibly_processed",
+            "unknown"
+          ],
+          "description": "Whether the chosen audio source could avoid AGC/noise suppression. It cannot guarantee that the OS applies no processing."
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_dbfs",
+        "end_dbfs",
+        "start_hold_ms",
+        "end_hold_ms",
+        "merge_gap_ms",
+        "cooldown_ms"
+      ],
+      "description": "Per-sensor burst detection parameters applied to 100 ms short-window peak dBFS. end_dbfs must be <= start_dbfs (validated by the server).",
+      "properties": {
+        "start_dbfs": {
+          "$ref": "#/$defs/dbfs"
+        },
+        "end_dbfs": {
+          "$ref": "#/$defs/dbfs"
+        },
+        "start_hold_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "end_hold_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
+        },
+        "merge_gap_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
+        },
+        "cooldown_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
+        }
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sensor_id",
+        "session_id",
+        "seq",
+        "captured_at",
+        "duration_ms",
+        "rms_dbfs",
+        "peak_dbfs",
+        "quality_flags"
+      ],
+      "properties": {
+        "sensor_id": {
+          "$ref": "#/$defs/sensorId"
+        },
+        "session_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "seq": {
+          "$ref": "#/$defs/seq"
+        },
+        "captured_at": {
+          "$ref": "#/$defs/timestamp",
+          "description": "UTC start time of the measurement window."
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000
+        },
+        "rms_dbfs": {
+          "$ref": "#/$defs/dbfs"
+        },
+        "peak_dbfs": {
+          "$ref": "#/$defs/dbfs"
+        },
+        "quality_flags": {
+          "$ref": "#/$defs/qualityFlags"
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sensor_id",
+        "id",
+        "session_id",
+        "seq",
+        "started_at",
+        "peak_dbfs",
+        "threshold_dbfs",
+        "quality_flags"
+      ],
+      "properties": {
+        "sensor_id": {
+          "$ref": "#/$defs/sensorId"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid",
+          "description": "Client-generated event identifier for display and traceability. Idempotency uses sensor_id + session_id + seq."
+        },
+        "session_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "seq": {
+          "$ref": "#/$defs/seq"
+        },
+        "started_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ended_at": {
+          "$ref": "#/$defs/timestampOrNull",
+          "description": "Null when the event had not ended when it was sent; such an event carries the incomplete quality flag."
+        },
+        "peak_dbfs": {
+          "$ref": "#/$defs/dbfs",
+          "description": "Maximum 100 ms short-window peak dBFS observed during the event."
+        },
+        "threshold_dbfs": {
+          "$ref": "#/$defs/dbfs",
+          "description": "Start threshold in effect when the event began."
+        },
+        "class_label": {
+          "enum": [
+            "impact",
+            "footstep",
+            "other",
+            "unknown"
+          ],
+          "description": "Optional candidate class from on-device inference (P1). Never an assertion about a source or person."
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "quality_flags": {
+          "$ref": "#/$defs/qualityFlags"
+        }
+      }
+    },
+    "heartbeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sensor_id",
+        "session_id",
+        "seq",
+        "captured_at",
+        "battery_pct",
+        "charging",
+        "sampling_state",
+        "queue_size",
+        "app_version"
+      ],
+      "properties": {
+        "sensor_id": {
+          "$ref": "#/$defs/sensorId"
+        },
+        "session_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "seq": {
+          "$ref": "#/$defs/seq"
+        },
+        "captured_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "battery_pct": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "charging": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sampling_state": {
+          "enum": [
+            "running",
+            "stopped",
+            "error"
+          ]
+        },
+        "queue_size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "app_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      }
+    },
+    "sensor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sensor_id",
+        "display_name",
+        "room",
+        "app_version",
+        "device_model",
+        "audio_config",
+        "last_seen_at",
+        "paired_at",
+        "revoked_at",
+        "thresholds",
+        "status"
+      ],
+      "properties": {
+        "sensor_id": {
+          "$ref": "#/$defs/sensorId"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "room": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "app_version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "device_model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audio_config": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/audioConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_seen_at": {
+          "$ref": "#/$defs/timestampOrNull",
+          "description": "Server receive time (UTC) of the latest accepted heartbeat. Set by the server, not by the device clock."
+        },
+        "paired_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "revoked_at": {
+          "$ref": "#/$defs/timestampOrNull"
+        },
+        "thresholds": {
+          "$ref": "#/$defs/thresholds"
+        },
+        "status": {
+          "enum": [
+            "online",
+            "offline"
+          ],
+          "description": "online when the latest heartbeat was received within the offline threshold (180 s) and the sensor is not revoked."
+        }
+      }
+    }
+  }
+}

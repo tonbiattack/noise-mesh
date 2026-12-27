@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sensor_id": "sensor-00000001",
+  "sent_at": "2026-12-27T09:00:30Z",
+  "measurements": [
+    {
+      "sensor_id": "sensor-00000002",
+      "session_id": "11111111-2222-4333-8444-555555555555",
+      "seq": 0,
+      "captured_at": "2026-12-27T09:00:00Z",
+      "duration_ms": 1000,
+      "rms_dbfs": -42.5,
+      "peak_dbfs": -21.25,
+      "quality_flags": []
+    }
+  ]
+}

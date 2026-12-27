@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "code": "abcd-2345",
+  "room": "Bedroom",
+  "app_version": "0.1.0",
+  "audio_config": {
+    "source": "UNPROCESSED",
+    "sample_rate_hz": 16000,
+    "channel_count": 1,
+    "encoding": "pcm_16bit",
+    "input_processing": "unprocessed"
+  }
+}

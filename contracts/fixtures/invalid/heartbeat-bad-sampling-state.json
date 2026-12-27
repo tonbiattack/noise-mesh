@@ -1,0 +1,11 @@
+{
+  "sensor_id": "sensor-00000001",
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "seq": 0,
+  "captured_at": "2026-12-27T09:00:25Z",
+  "battery_pct": 80,
+  "charging": true,
+  "sampling_state": "listening",
+  "queue_size": 3,
+  "app_version": "0.1.0"
+}

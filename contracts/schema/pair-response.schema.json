@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://noise-mesh.local/contracts/v1/pair-response.schema.json",
+  "title": "POST /api/v1/pair response",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "sensor_id",
+    "token",
+    "thresholds",
+    "server_time"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "sensor_id": {
+      "$ref": "common.schema.json#/$defs/sensorId"
+    },
+    "token": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 256,
+      "description": "Sensor-only bearer token. Shown once; stored hashed on the server and Keystore-protected on the device."
+    },
+    "thresholds": {
+      "$ref": "common.schema.json#/$defs/thresholds"
+    },
+    "server_time": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  }
+}
