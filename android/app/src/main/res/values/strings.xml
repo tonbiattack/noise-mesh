@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Noise Mesh</string>
+    <string name="channel_name">マイク計測</string>
+    <string name="channel_description">ユーザーが開始したマイク計測中であることを示します。</string>
+    <string name="notification_title">Noise Mesh 計測中</string>
+    <string name="notification_text">マイクで相対音量を計測しています（音声は保存しません）</string>
+    <string name="notification_stop">停止</string>
 </resources>
