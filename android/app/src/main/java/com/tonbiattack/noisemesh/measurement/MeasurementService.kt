@@ -15,7 +15,10 @@ import androidx.core.app.NotificationCompat
 import com.tonbiattack.noisemesh.MainActivity
 import com.tonbiattack.noisemesh.R
 import com.tonbiattack.noisemesh.audio.AndroidPcmSource
-import com.tonbiattack.noisemesh.audio.QualityFlag
+import com.tonbiattack.noisemesh.event.BurstDetector
+import com.tonbiattack.noisemesh.event.DetectedEvent
+import com.tonbiattack.noisemesh.event.EventThresholds
+import com.tonbiattack.noisemesh.event.toTimedWindows
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -61,6 +64,7 @@ class MeasurementService : Service() {
         stopRequested.set(false)
         SensorStateStore.update { it.copy(phase = SensorPhase.STARTING, message = null) }
         val source = AndroidPcmSource(sampleRateHz = SAMPLE_RATE_HZ)
+        val detector = BurstDetector(EventThresholds())
         val newEngine = MeasurementEngine(
             source = source,
             listener = object : MeasurementEngine.Listener {
@@ -77,7 +81,12 @@ class MeasurementService : Service() {
                 }
 
                 override fun onSample(sample: MeasurementSample) {
+                    val newEvents = mutableListOf<DetectedEvent>()
+                    sample.toTimedWindows(SAMPLE_RATE_HZ).forEach { window ->
+                        newEvents += detector.onWindow(window)
+                    }
                     SensorStateStore.update { state ->
+                        val updatedEvents = (newEvents + state.recentEvents).take(RECENT_EVENTS_LIMIT)
                         state.copy(
                             phase = SensorPhase.RUNNING,
                             message = null,
@@ -90,6 +99,8 @@ class MeasurementService : Service() {
                                 qualityFlags = sample.qualityFlags,
                                 durationMs = sample.durationMs,
                             ),
+                            eventCount = state.eventCount + newEvents.size,
+                            recentEvents = updatedEvents,
                         )
                     }
                     updateNotification()
@@ -119,6 +130,15 @@ class MeasurementService : Service() {
                     it.copy(phase = phase, message = e.message ?: "マイクを利用できませんでした。")
                 }
             } finally {
+                val remainingEvents = detector.flush()
+                if (remainingEvents.isNotEmpty()) {
+                    SensorStateStore.update { state ->
+                        state.copy(
+                            eventCount = state.eventCount + remainingEvents.size,
+                            recentEvents = (remainingEvents + state.recentEvents).take(RECENT_EVENTS_LIMIT),
+                        )
+                    }
+                }
                 newEngine.close()
                 if (stopRequested.get()) {
                     SensorStateStore.update { it.copy(phase = SensorPhase.STOPPED, message = null) }
@@ -195,6 +215,7 @@ class MeasurementService : Service() {
         const val ACTION_START = "com.tonbiattack.noisemesh.action.START_MEASUREMENT"
         const val ACTION_STOP = "com.tonbiattack.noisemesh.action.STOP_MEASUREMENT"
         const val SAMPLE_RATE_HZ = 16000
+        const val RECENT_EVENTS_LIMIT = 20
 
         /** Explicit user action only. */
         fun start(context: Context) {

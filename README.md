@@ -25,6 +25,7 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 
 - 16 kHz / mono / 16-bit PCM をメモリ内で処理し、1 秒ごとの RMS・ピークを **未校正の dBFS** として表示します（dB SPL / dBA ではありません）。
 - 100 ms 短窓のピークと品質フラグ（silent / clipped / read_error など）を計算します。
+- 100 ms 短窓から突発音イベントを検出します。開始/終了の閾値（既定 -35 / -45 dBFS）、最小継続時間（開始 200 ms、終了 500 ms）、結合間隔（1000 ms）、クールダウンを設定可能にし、既定値は実測で調整する暫定値です。イベントは開始/終了/ピーク/閾値/品質フラグを持ち、音源や人物を特定しません。
 - ユーザーが「計測開始」を押したときだけ foreground service（microphone タイプ）を開始し、常駐通知に停止ボタンを表示します。画面消灯後も計測を継続します。
 - マイク権限の拒否、マイク競合、読み取りエラー、停止状態を画面に表示します。
 - 生音声 PCM は保存・送信しません。
