@@ -16,7 +16,7 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 
 ## 現在の実装状況
 
-**Pre-alpha** — 基盤、Android センサーの音量計測、PC サーバーの基本的な登録・保存・API まで実装済みです。Web は雛形のみです。
+**Pre-alpha** — 基盤、Android センサーの音量計測、PC サーバーの登録・保存・API と Web ダッシュボードまで実装済みです。実機（Android 実機・24時間計測）での統合検証は未実施です。
 
 - [要件定義・基本設計](docs/SPEC.md)
 - [実装タスク](https://github.com/tonbiattack/noise-mesh/issues)
@@ -42,20 +42,30 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 # 出力: android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-### サーバー（実装済み） / Web（雛形のみ）
+### サーバー（実装済み） / Web（実装済み）
 
 - FastAPI + SQLite (WAL) で、登録コードの発行・失効、センサー専用トークンの発行（サーバーには SHA-256 ハッシュのみ保存）と失効、センサー認証による `POST /api/v1/ingest` を実装しています。
 - `POST /api/v1/ingest` は JSON Schema 検証、最大 300 件・1 MiB 上限、sensor ごとの rate limit（120 回/分）、`sensor_id` の権限照合、`sensor_id + session_id + seq` による冪等保存、UTC 時刻と受信時刻の記録、時刻異常の `time_uncertain` 付与を行います。
 - 管理者認証（`Authorization: Bearer <admin token>`）で `GET /api/v1/sensors`、`GET /api/v1/measurements`、`GET /api/v1/events`、`GET /api/v1/summary`、`GET /api/v1/export.csv`（`sensor_id` / `from` / `to` / `cursor` / `limit`、UTC 半開区間、CSV 式インジェクション対策、単位は未校正 dBFS）を提供します。
-- 保持期間は計測値 30 日・イベント 90 日で、`POST /api/v1/admin/cleanup` で削除できます。`GET /health` は個人情報・計測値を含みません。
+- `GET/PATCH /api/v1/admin/settings` で表示タイムゾーン（IANA）と計測値・イベントの保持日数（1〜3650日、初期値 30日 / 90日）を取得・変更できます。変更は SQLite に保存され、`POST /api/v1/admin/cleanup` の保持期限適用に反映されます。
+- `PATCH /api/v1/admin/sensors/{sensor_id}/thresholds` で端末ごとの閾値（開始/終了 dBFS、開始/終了の継続時間、結合間隔、クールダウン）を更新できます。
 - 管理者 token は `NOISE_MESH_ADMIN_TOKEN` か、データディレクトリの `admin-token.txt`（初回起動時に自動生成）から読み込みます。
 - HTTP はループバックのみ許可し、LAN へ公開する場合は `--ssl-certfile` / `--ssl-keyfile` による TLS が必須です（HTTP のまま LAN バインドしようとすると起動を拒否します）。
-- Web はビルド可能な最小画面のみ実装しています。
+- Web（`web/dist` をビルド済みなら同一オリジンで配信）は Overview / Timeline / Events / 設定 / Export を提供します。管理者トークンを入力すると sessionStorage にのみ保持し、API 呼び出しは `Authorization` ヘッダで送ります。
+  - Overview: 端末一覧・最新 RMS/ピーク（未校正 dBFS）・接続状態（3 分無受信で offline）・最終更新・品質フラグ・計測/イベント件数。
+  - Timeline: 期間・端末フィルターで計測値とイベントを取得し、端末ごとに別レーンでグラフ表示（系列を混在させない）、欠測・`gap` フラグ区間をハッチ表示。
+  - Events: 同じフィルターのイベント一覧（ピーク、閾値、継続時間、品質、候補分類）と端末ごとのページング。
+  - 設定: 表示タイムゾーン・保持日数、ペアリングコードの発行/失効、端末の失効、端末別閾値、保持期限の即時適用。
+  - Export: タイムライン・イベントと同じ期間・端末条件で CSV を生成し、ブラウザで保存（選択端末ごとに 1 ファイル）。内容は計測値とイベント、日時は UTC、単位は未校正 dBFS。
+  - 各画面は読み込み中・空データ・通信エラー・欠測・認証エラー（401/403）の状態表示を持ちます。
 
 ```powershell
-# サーバー起動（既定は 127.0.0.1:8080）
+# サーバー起動（既定は 127.0.0.1:8080）。web/dist があれば同一オリジンで配信されます
 python -m pip install -e "server[dev]"
 python -m noise_mesh
+
+# 別のディレクトリの Web ビルドを配信する場合
+python -m noise_mesh --web-dir path\to\web\dist
 
 # LAN に TLS で公開する場合
 python -m noise_mesh --host 0.0.0.0 --port 8080 --ssl-certfile <cert.pem> --ssl-keyfile <key.pem>
@@ -73,10 +83,11 @@ python -m pytest contracts -q
 python -m pip install -e "server[dev]"
 python -m pytest server -q
 
-# Web（雛形）
+# Web（ダッシュボード）
 npm --prefix web install
 npm --prefix web run lint
 npm --prefix web run typecheck
+npm --prefix web test
 npm --prefix web run build
 
 # Android
