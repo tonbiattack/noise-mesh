@@ -108,9 +108,23 @@ python -m noise_mesh --host 0.0.0.0 --port 8080 --ssl-certfile cert.pem --ssl-ke
 
 Install the CA certificate on the Android device so the app's platform TLS verification succeeds. Do not disable certificate verification.
 
-## 24-hour soak test (not yet executed)
+## Physical-device verification (OPPO Reno7 A, Android 12)
 
-The MVP acceptance requires at least one physical Android device measuring for 24 hours with the screen off. Record the following in the issue/PR when performed:
+Executed on 2026-12-27/28 JST with the debug APK (versionName 0.1.0) against the local server (`127.0.0.1:8080`, `adb reverse tcp:8080 tcp:8080`):
+
+- Pairing and registration: code issued from the dashboard, `POST /api/v1/pair` succeeded (sensor-e7d45271, Bedroom / Reno7A, device_model `OPPO A201OP`, audio_config `UNPROCESSED / 16000 Hz / mono / pcm_16bit`).
+- Measurement and upload: foreground service (microphone) and persistent notification confirmed; 1-second values reached `POST /api/v1/ingest` in 30-second batches; `GET /api/v1/summary` showed online status and increasing counts.
+- 10-minute network disconnect: server stopped for 10 minutes; the app showed 694 queued items and `オフライン（送信を再試行しています）`; after restart all 1410 items were sent with no duplicates (session 1: 670, session 2: 740).
+- Permission denial: revoking `RECORD_AUDIO` via system settings showed `マイク権限が必要です`; tapping start showed the system permission dialog and denial was handled without starting the service.
+- Revocation: revoking a sensor returned 403 `sensor token revoked` on the next ingest.
+- Two sensors: a second sensor (Living Room / SyntheticSensor) was registered via API; Overview, Timeline (separate lanes), Events and CSV identified both sensors by `sensor_id`.
+- Screen off: with the screen off (Dozing) and USB charging, measurements continued (1957 → 2078 in about 2 minutes).
+- Mic contention: starting the OPPO sound recorder while measuring did not produce a mic error on this device; the OS allowed concurrent capture and Noise Mesh continued measuring. The mic-error path is covered by unit tests.
+- Secrets: the database stores only the sensor token hash; no raw token, admin token, or audio was found in the database or server logs.
+
+## 24-hour soak test (in progress)
+
+Started on 2026-12-28 00:04 JST on OPPO Reno7 A (Android 12, USB charging, screen off). The MVP acceptance requires at least one physical Android device measuring for 24 hours with the screen off. Record the following in the issue/PR when performed:
 
 - Device model, Android version, app version, server version
 - Battery level at start/end, charging state, power settings
@@ -119,7 +133,7 @@ The MVP acceptance requires at least one physical Android device measuring for 2
 - Any OS interruptions (Doze, battery optimization, permission revocation, mic contention) and how they appeared in the dashboard
 - Server/device logs with tokens and raw audio removed
 
-Until this is executed on a physical device, report the integration status as "emulator verified, physical-device 24 h soak test not executed".
+Until the 24-hour run completes, report the integration status as "emulator and physical-device functional verification done, 24 h soak test in progress".
 
 ## Secrets and private data
 
