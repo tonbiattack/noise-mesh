@@ -13,7 +13,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
-from .config import DEFAULT_THRESHOLDS, Settings, utcnow, validate_thresholds
+from .config import (
+    DEFAULT_THRESHOLDS,
+    Settings,
+    utcnow,
+    validate_retention_days,
+    validate_thresholds,
+    validate_timezone,
+)
 from .timeutil import format_utc, parse_utc
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -93,6 +100,13 @@ CREATE TABLE IF NOT EXISTS heartbeats (
 );
 CREATE INDEX IF NOT EXISTS idx_heartbeats_time
     ON heartbeats (sensor_id, captured_at);
+
+CREATE TABLE IF NOT EXISTS settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    timezone TEXT NOT NULL,
+    retention_measurements_days INTEGER NOT NULL,
+    retention_events_days INTEGER NOT NULL
+);
 """
 
 
@@ -141,6 +155,15 @@ class Store:
     def _initialize(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            conn.execute(
+                "INSERT OR IGNORE INTO settings (id, timezone, retention_measurements_days, "
+                "retention_events_days) VALUES (1, ?, ?, ?)",
+                (
+                    self.settings.timezone,
+                    self.settings.retention_measurements_days,
+                    self.settings.retention_events_days,
+                ),
+            )
 
     # --- pairing and sensors -------------------------------------------------
 
@@ -317,6 +340,70 @@ class Store:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM sensors ORDER BY paired_at, sensor_id").fetchall()
         return [self.sensor_row_to_api(row, now) for row in rows]
+
+    def update_sensor_thresholds(self, sensor_id: str, thresholds: dict[str, Any]) -> dict[str, Any] | None:
+        validate_thresholds(thresholds)
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT sensor_id FROM sensors WHERE sensor_id = ?", (sensor_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            conn.execute(
+                "UPDATE sensors SET thresholds = ? WHERE sensor_id = ?",
+                (json.dumps(thresholds), sensor_id),
+            )
+        return {"version": 1, "sensor_id": sensor_id, "thresholds": thresholds}
+
+    def app_settings(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT timezone, retention_measurements_days, retention_events_days "
+                "FROM settings WHERE id = 1"
+            ).fetchone()
+        return {
+            "timezone": row["timezone"],
+            "retention_measurements_days": row["retention_measurements_days"],
+            "retention_events_days": row["retention_events_days"],
+        }
+
+    def update_app_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
+        allowed = {
+            "timezone",
+            "retention_measurements_days",
+            "retention_events_days",
+        }
+        if not isinstance(payload, dict) or not payload:
+            raise ValueError("settings payload must be a non-empty object")
+        unknown = set(payload) - allowed
+        if unknown:
+            raise ValueError(f"unknown settings keys: {', '.join(sorted(unknown))}")
+        with self._connect() as conn:
+            current = conn.execute(
+                "SELECT timezone, retention_measurements_days, retention_events_days "
+                "FROM settings WHERE id = 1"
+            ).fetchone()
+            timezone = payload.get("timezone", current["timezone"])
+            measurements = payload.get(
+                "retention_measurements_days", current["retention_measurements_days"]
+            )
+            events = payload.get("retention_events_days", current["retention_events_days"])
+            if "timezone" in payload:
+                validate_timezone(timezone)
+            if "retention_measurements_days" in payload:
+                validate_retention_days(measurements, "retention_measurements_days")
+            if "retention_events_days" in payload:
+                validate_retention_days(events, "retention_events_days")
+            conn.execute(
+                "UPDATE settings SET timezone = ?, retention_measurements_days = ?, "
+                "retention_events_days = ? WHERE id = 1",
+                (timezone, measurements, events),
+            )
+        return {
+            "timezone": timezone,
+            "retention_measurements_days": measurements,
+            "retention_events_days": events,
+        }
 
     # --- ingest --------------------------------------------------------------
 
@@ -627,8 +714,11 @@ class Store:
 
     def cleanup_expired(self, now: datetime | None = None) -> dict[str, int]:
         now = now or utcnow()
-        measurement_cutoff = format_utc(now - timedelta(days=self.settings.retention_measurements_days))
-        event_cutoff = format_utc(now - timedelta(days=self.settings.retention_events_days))
+        app_settings = self.app_settings()
+        measurement_cutoff = format_utc(
+            now - timedelta(days=app_settings["retention_measurements_days"])
+        )
+        event_cutoff = format_utc(now - timedelta(days=app_settings["retention_events_days"]))
         with self._connect() as conn:
             deleted_measurements = conn.execute(
                 "DELETE FROM measurements WHERE captured_at < ?", (measurement_cutoff,)
