@@ -16,9 +16,10 @@ Turn spare Android phones into a distributed, privacy-first noise monitoring net
 
 ## 現在の実装状況
 
-**Pre-alpha** — 基盤、Android センサーの音量計測、PC サーバーの登録・保存・API と Web ダッシュボードまで実装済みです。実機（Android 実機・24時間計測）での統合検証は未実施です。
+**Pre-alpha** — 基盤、Android センサーの音量計測、PC サーバーの登録・保存・API と Web ダッシュボードまで実装済みです。Android エミュレータでの統合検証（登録・計測・送信・オフライン再送・失効・ダッシュボード表示）は実施済みですが、実機（Android 実機・24時間計測）での統合検証は未実施です。
 
 - [要件定義・基本設計](docs/SPEC.md)
+- [セットアップ・統合検証手順](docs/SETUP.md)
 - [実装タスク](https://github.com/tonbiattack/noise-mesh/issues)
 
 ### Android センサー（実装済み）
