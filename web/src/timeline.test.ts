@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Measurement, SensorEvent } from './types'
+import type { Measurement, SensorEvent, Tag } from './types'
 import {
   buildLane,
   buildTimelineWindow,
@@ -35,6 +35,20 @@ function event(overrides: Partial<SensorEvent> = {}): SensorEvent {
     threshold_dbfs: -30,
     quality_flags: [],
     received_at: '2026-12-27T10:00:03Z',
+    ...overrides,
+  }
+}
+
+function tag(overrides: Partial<Tag> = {}): Tag {
+  return {
+    id: 'tag1',
+    sensor_id: null,
+    label: '騒音を感じた',
+    note: '',
+    started_at: '2026-12-27T10:00:00Z',
+    ended_at: null,
+    created_at: '2026-12-27T10:00:05Z',
+    updated_at: '2026-12-27T10:00:05Z',
     ...overrides,
   }
 }
@@ -136,5 +150,43 @@ describe('timeline', () => {
     const domain = yDomain(lane)
     expect(domain.max).toBe(0)
     expect(domain.min).toBeLessThanOrEqual(-20)
+  })
+
+  it('places global and sensor tags on matching lanes and filters by window', () => {
+    const window = {
+      fromMs: Date.parse('2026-12-27T09:59:00Z'),
+      toMs: Date.parse('2026-12-27T10:03:00Z'),
+      derived: false,
+    }
+    const tags = [
+      tag({ id: 'global', sensor_id: null, started_at: '2026-12-27T10:00:00Z' }),
+      tag({
+        id: 's1-range',
+        sensor_id: 's1',
+        started_at: '2026-12-27T10:01:00Z',
+        ended_at: '2026-12-27T10:02:00Z',
+      }),
+      tag({ id: 's2-only', sensor_id: 's2', started_at: '2026-12-27T10:00:30Z' }),
+      tag({ id: 'outside', sensor_id: null, started_at: '2026-12-27T09:00:00Z' }),
+    ]
+    const s1 = buildLane('s1', [], [], window, undefined, tags)
+    const s2 = buildLane('s2', [], [], window, undefined, tags)
+    expect(s1.tags.map((item) => item.id)).toEqual(['global', 's1-range'])
+    expect(s2.tags.map((item) => item.id)).toEqual(['global', 's2-only'])
+    expect(s1.tags[1].to).toBe(Date.parse('2026-12-27T10:02:00Z'))
+  })
+
+  it('includes tag timestamps when deriving the timeline window', () => {
+    const window = buildTimelineWindow(
+      null,
+      null,
+      [],
+      [],
+      Date.parse('2026-12-27T12:00:00Z'),
+      [tag({ started_at: '2026-12-27T10:00:00Z', ended_at: '2026-12-27T10:05:00Z' })],
+    )
+    expect(window.derived).toBe(true)
+    expect(new Date(window.fromMs).toISOString()).toBe('2026-12-27T09:59:00.000Z')
+    expect(new Date(window.toMs).toISOString()).toBe('2026-12-27T10:06:00.000Z')
   })
 })

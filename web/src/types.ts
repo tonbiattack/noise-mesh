@@ -162,3 +162,35 @@ export interface CleanupResponse {
   deleted_measurements: number
   deleted_events: number
 }
+
+/** A subjective manual tag recorded by the operator (not a measurement). */
+export interface Tag {
+  id: string
+  sensor_id: string | null
+  label: string
+  note: string
+  started_at: string
+  ended_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface TagsResponse {
+  version: number
+  server_time: string
+  tags: Tag[]
+  next_cursor: string | null
+}
+
+export interface TagResponse {
+  version: number
+  tag: Tag
+}
+
+export interface TagPayload {
+  label: string
+  note?: string
+  started_at: string
+  ended_at?: string | null
+  sensor_id?: string | null
+}

@@ -54,7 +54,8 @@ flowchart LR
 - POST /api/v1/pair: 一回限りの短時間有効な登録コードから sensor_id / センサー専用トークンを発行。トークンはサーバーでハッシュ保存、端末で Keystore 保護。管理者が失効可能。
 - POST /api/v1/ingest: Bearer token、最大 300 件の batch。client-generated session UUID + seq + sensor_id で一意・冪等。受理済み ID を返す（再送でも成功）。スキーマ検証、最大サイズ、rate limit、時刻異常フラグ。権限で sensor_id を強制。
 - GET /api/v1/sensors, /measurements, /events, /summary: 管理者認証、sensor_id / from / to / cursor / limit で照会、UTC 期間は半開区間。
-- GET /api/v1/export.csv: 同じフィルターで CSV、単位と品質フラグを含む。CSV 式インジェクション対策。
+- GET /api/v1/export.csv: 同じフィルターで CSV、単位と品質フラグを含む。CSV 式インジェクション対策。手動タグも `record_type=tag` 行として同じ期間・端末フィルターで出力する。
+- GET /api/v1/tags: 管理者認証、sensor_id / from / to / cursor / limit で手動タグを照会。POST /api/v1/admin/tags、PATCH /api/v1/admin/tags/{tag_id}、DELETE /api/v1/admin/tags/{tag_id} で作成・更新・削除。タグは主観的な記録（開始/終了時刻、ラベル、メモ、任意の対象端末）であり、dB SPL / dBA の測定値や発生源・人物の特定ではない。
 - GET /health: 個人情報なしで生存確認。
 - TLS は LAN 通信でも必須（ローカル CA を端末に明示登録・証明書検証、または信頼済み証明書）。HTTP はデバッグ時にループバックのみ許可。センサーと管理 UI/API の認証を分離し、無効証明書の許容・シークレットのログ出力は禁止。
 
@@ -64,6 +65,7 @@ flowchart LR
 | Measurement | sensor_id, session_id, seq, captured_at, received_at, duration_ms, rms_dbfs, peak_dbfs, quality_flags |
 | Event | id, sensor_id, started_at, ended_at, peak_dbfs, threshold_dbfs, class_label?, confidence?, quality_flags |
 | Heartbeat | sensor_id, captured_at, battery_pct, charging, sampling_state, queue_size, app_version |
+| Tag | id, sensor_id?, label, note, started_at, ended_at?, created_at, updated_at (手動・主観的な記録) |
 | Calibration | sensor_id, method, reference, measured_at, offset_db, uncertainty, notes (P1) |
 
 ## 保存・通信・障害
@@ -74,7 +76,7 @@ flowchart LR
 
 ## UI
 - センサー設定画面（URL、登録、部屋名、計測開始/停止、現在値、権限、接続・送信失敗、キュー）。
-- PC の Overview（端末別最新値/単位、接続、更新時刻）、Timeline（時間範囲・端末、欠測）、Events（時間、ピーク、継続時間、品質、候補分類）、Settings（登録/失効、閾値、保持、タイムゾーン）、Export。
+- PC の Overview（端末別最新値/単位、接続、更新時刻）、Timeline（時間範囲・端末、欠測、手動タグ）、Events（時間、ピーク、継続時間、品質、候補分類）、タグ（騒音を感じた時間の作成・編集・削除）、Settings（登録/失効、閾値、保持、タイムゾーン）、Export。
 - dBFS と校正済み推定音圧を明確に区別。複数端末のグラフを並べる場合も相対値である注記。警告は騒音検出であって違反を意味しない。
 
 ## MVP 受入基準

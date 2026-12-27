@@ -8,6 +8,7 @@ import json
 import re
 import secrets
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -107,11 +108,48 @@ CREATE TABLE IF NOT EXISTS settings (
     retention_measurements_days INTEGER NOT NULL,
     retention_events_days INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS tags (
+    id TEXT PRIMARY KEY,
+    sensor_id TEXT,
+    label TEXT NOT NULL,
+    note TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tags_time
+    ON tags (started_at, id);
+CREATE INDEX IF NOT EXISTS idx_tags_sensor
+    ON tags (sensor_id, started_at);
 """
 
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _normalize_tag_label(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValueError("label must be a string")
+    label = value.strip()
+    if not label:
+        raise ValueError("label must not be empty")
+    if len(label) > 100:
+        raise ValueError("label must be at most 100 characters")
+    return label
+
+
+def _normalize_tag_note(value: Any) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("note must be a string")
+    note = value.strip()
+    if len(note) > 1000:
+        raise ValueError("note must be at most 1000 characters")
+    return note
 
 
 def _encode_cursor(values: list[Any]) -> str:
@@ -644,6 +682,151 @@ class Store:
             next_cursor = _encode_cursor(
                 [last["started_at"], last["sensor_id"], last["session_id"], last["seq"]]
             )
+        return items, next_cursor
+
+    # --- manual tags ---------------------------------------------------------
+
+    def _tag_row_to_api(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "sensor_id": row["sensor_id"],
+            "label": row["label"],
+            "note": row["note"],
+            "started_at": row["started_at"],
+            "ended_at": row["ended_at"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def create_tag(self, payload: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
+        now = now or utcnow()
+        if not isinstance(payload, dict):
+            raise ValueError("tag payload must be an object")
+        label = _normalize_tag_label(payload.get("label"))
+        note = _normalize_tag_note(payload.get("note"))
+        if "started_at" not in payload:
+            raise ValueError("started_at is required")
+        started_at = format_utc(parse_utc(payload["started_at"]))
+        ended_at = None
+        if payload.get("ended_at"):
+            ended_at = format_utc(parse_utc(payload["ended_at"]))
+            if ended_at < started_at:
+                raise ValueError("ended_at must not be before started_at")
+        sensor_id = payload.get("sensor_id")
+        if sensor_id is not None and (not isinstance(sensor_id, str) or not sensor_id):
+            raise ValueError("sensor_id must not be empty")
+        with self._connect() as conn:
+            if sensor_id is not None and (
+                conn.execute("SELECT 1 FROM sensors WHERE sensor_id = ?", (sensor_id,)).fetchone()
+                is None
+            ):
+                raise ValueError("unknown sensor_id")
+            tag_id = str(uuid.uuid4())
+            created_at = format_utc(now)
+            conn.execute(
+                "INSERT INTO tags (id, sensor_id, label, note, started_at, ended_at, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (tag_id, sensor_id, label, note, started_at, ended_at, created_at, created_at),
+            )
+            row = conn.execute("SELECT * FROM tags WHERE id = ?", (tag_id,)).fetchone()
+        return self._tag_row_to_api(row)
+
+    def update_tag(
+        self, tag_id: str, payload: dict[str, Any], now: datetime | None = None
+    ) -> dict[str, Any] | None:
+        now = now or utcnow()
+        if not isinstance(payload, dict):
+            raise ValueError("tag payload must be an object")
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM tags WHERE id = ?", (tag_id,)).fetchone()
+            if row is None:
+                return None
+            label = row["label"]
+            note = row["note"]
+            started_at = row["started_at"]
+            ended_at = row["ended_at"]
+            sensor_id = row["sensor_id"]
+            if "label" in payload:
+                label = _normalize_tag_label(payload["label"])
+            if "note" in payload:
+                note = _normalize_tag_note(payload["note"])
+            if "started_at" in payload:
+                started_at = format_utc(parse_utc(payload["started_at"]))
+            if "ended_at" in payload:
+                ended_at = (
+                    format_utc(parse_utc(payload["ended_at"])) if payload["ended_at"] else None
+                )
+            if "sensor_id" in payload:
+                sensor_id = payload["sensor_id"]
+                if sensor_id is not None and (
+                    not isinstance(sensor_id, str) or not sensor_id
+                ):
+                    raise ValueError("sensor_id must not be empty")
+                if sensor_id is not None and (
+                    conn.execute(
+                        "SELECT 1 FROM sensors WHERE sensor_id = ?", (sensor_id,)
+                    ).fetchone()
+                    is None
+                ):
+                    raise ValueError("unknown sensor_id")
+            if ended_at is not None and ended_at < started_at:
+                raise ValueError("ended_at must not be before started_at")
+            conn.execute(
+                "UPDATE tags SET sensor_id = ?, label = ?, note = ?, started_at = ?,"
+                " ended_at = ?, updated_at = ? WHERE id = ?",
+                (sensor_id, label, note, started_at, ended_at, format_utc(now), tag_id),
+            )
+            row = conn.execute("SELECT * FROM tags WHERE id = ?", (tag_id,)).fetchone()
+        return self._tag_row_to_api(row)
+
+    def delete_tag(self, tag_id: str) -> bool:
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM tags WHERE id = ?", (tag_id,))
+            return cursor.rowcount > 0
+
+    def query_tags(
+        self,
+        *,
+        sensor_id: str | None = None,
+        from_value: str | None = None,
+        to_value: str | None = None,
+        cursor: str | None = None,
+        limit: int = 100,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        start, end = self._resolve_range(from_value, to_value)
+        where: list[str] = []
+        params: list[Any] = []
+        if sensor_id:
+            where.append("sensor_id = ?")
+            params.append(sensor_id)
+        if start:
+            where.append(
+                "((ended_at IS NULL AND started_at >= ?) OR (ended_at IS NOT NULL AND ended_at >= ?))"
+            )
+            params.extend([start, start])
+        if end:
+            where.append("started_at < ?")
+            params.append(end)
+        if cursor:
+            values = _decode_cursor(cursor)
+            if len(values) != 2:
+                raise ValueError("invalid cursor")
+            where.append("(started_at, id) > (?, ?)")
+            params.extend(values)
+        sql = "SELECT * FROM tags"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY started_at, id LIMIT ?"
+        params.append(limit + 1)
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        has_more = len(rows) > limit
+        rows = rows[:limit]
+        items = [self._tag_row_to_api(row) for row in rows]
+        next_cursor = None
+        if has_more and rows:
+            last = rows[-1]
+            next_cursor = _encode_cursor([last["started_at"], last["id"]])
         return items, next_cursor
 
     def summary(self, now: datetime | None = None) -> dict[str, Any]:

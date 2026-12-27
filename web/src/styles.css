@@ -329,6 +329,12 @@ h3 {
   background: var(--surface-2);
 }
 
+.chip-tag {
+  border-color: var(--warn);
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -569,6 +575,14 @@ table.data th.num {
   stroke-width: 0.5;
 }
 
+.chart .tag-band {
+  fill: var(--warn);
+  opacity: 0.16;
+  stroke: var(--warn);
+  stroke-width: 0.8;
+  stroke-dasharray: 3 2;
+}
+
 .chart .rms-line {
   fill: none;
   stroke: var(--accent);
@@ -620,6 +634,14 @@ table.data th.num {
     transparent 1px,
     transparent 4px
   );
+}
+
+.legend-tag {
+  width: 14px;
+  height: 10px;
+  border: 1px dashed var(--warn);
+  display: inline-block;
+  background: var(--warn-soft);
 }
 
 .inline-confirm {

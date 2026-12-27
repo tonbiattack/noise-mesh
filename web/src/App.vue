@@ -7,17 +7,19 @@ import type { AdminSettings, SensorInfo } from './types'
 import OverviewView from './components/OverviewView.vue'
 import TimelineView from './components/TimelineView.vue'
 import EventsView from './components/EventsView.vue'
+import TagsView from './components/TagsView.vue'
 import SettingsView from './components/SettingsView.vue'
 import ExportView from './components/ExportView.vue'
 import TimeRangeFilter from './components/TimeRangeFilter.vue'
 import { formatDateTime } from './time'
 
-type TabId = 'overview' | 'timeline' | 'events' | 'settings' | 'export'
+type TabId = 'overview' | 'timeline' | 'events' | 'tags' | 'settings' | 'export'
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'events', label: 'Events' },
+  { id: 'tags', label: 'タグ' },
   { id: 'settings', label: '設定' },
   { id: 'export', label: 'Export' },
 ]
@@ -229,6 +231,14 @@ onMounted(() => {
         />
         <EventsView
           v-else-if="activeTab === 'events'"
+          :api="api"
+          :filters="filters"
+          :sensors="sensors"
+          :timezone="timezone"
+          @unauthorized="handleUnauthorized"
+        />
+        <TagsView
+          v-else-if="activeTab === 'tags'"
           :api="api"
           :filters="filters"
           :sensors="sensors"

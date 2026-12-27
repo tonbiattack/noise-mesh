@@ -1,4 +1,4 @@
-import type { Measurement, SensorEvent } from './types'
+import type { Measurement, SensorEvent, Tag } from './types'
 import { parseUtcMs } from './time'
 
 export interface TimeWindow {
@@ -29,11 +29,21 @@ export interface LaneEventMarker {
   flags: string[]
 }
 
+export interface LaneTagMarker {
+  id: string
+  label: string
+  note: string
+  from: number
+  to: number | null
+  sensorId: string | null
+}
+
 export interface TimelineLane {
   sensorId: string
   points: LanePoint[]
   missing: MissingBand[]
   events: LaneEventMarker[]
+  tags: LaneTagMarker[]
 }
 
 export const DEFAULT_GAP_THRESHOLD_MS = 30_000
@@ -44,10 +54,15 @@ export function buildTimelineWindow(
   measurements: Measurement[],
   events: SensorEvent[],
   nowMs: number,
+  tags: Tag[] = [],
 ): TimeWindow {
   const timestamps: number[] = []
   for (const item of measurements) timestamps.push(parseUtcMs(item.captured_at))
   for (const item of events) timestamps.push(parseUtcMs(item.started_at))
+  for (const item of tags) {
+    timestamps.push(parseUtcMs(item.started_at))
+    if (item.ended_at) timestamps.push(parseUtcMs(item.ended_at))
+  }
   let fromMs = from ? parseUtcMs(from) : null
   let toMs = to ? parseUtcMs(to) : null
   let derived = false
@@ -92,6 +107,7 @@ export function buildLane(
   events: SensorEvent[],
   window: TimeWindow,
   gapThresholdMs = DEFAULT_GAP_THRESHOLD_MS,
+  tags: Tag[] = [],
 ): TimelineLane {
   const points: LanePoint[] = []
   const bands: MissingBand[] = []
@@ -135,11 +151,28 @@ export function buildLane(
     .filter((item) => item.t >= window.fromMs && item.t < window.toMs)
     .sort((a, b) => a.t - b.t)
 
+  const tagMarkers: LaneTagMarker[] = tags
+    .filter((item) => item.sensor_id === null || item.sensor_id === sensorId)
+    .map((item) => ({
+      id: item.id,
+      label: item.label,
+      note: item.note,
+      from: parseUtcMs(item.started_at),
+      to: item.ended_at ? parseUtcMs(item.ended_at) : null,
+      sensorId: item.sensor_id,
+    }))
+    .filter((item) =>
+      item.from < window.toMs &&
+      (item.to === null ? item.from >= window.fromMs : item.to >= window.fromMs),
+    )
+    .sort((a, b) => a.from - b.from)
+
   return {
     sensorId,
     points,
     missing: mergeBands(bands),
     events: markers,
+    tags: tagMarkers,
   }
 }
 

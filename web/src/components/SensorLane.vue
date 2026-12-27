@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { TimelineLane, TimeWindow } from '../timeline'
+import type { LaneTagMarker, TimelineLane, TimeWindow } from '../timeline'
 import { splitSegments, yDomain, yTicks } from '../timeline'
-import { formatDbfs } from '../time'
+import { formatDateTime, formatDbfs } from '../time'
 import { qualityLabel } from '../labels'
 
 const props = defineProps<{
@@ -116,6 +116,27 @@ function titleForEvent(event: { id: string; peak: number; flags: string[] }): st
   const flags = event.flags.length > 0 ? ` / 品質: ${event.flags.map(qualityLabel).join(', ')}` : ''
   return `イベント ${event.id} / ピーク ${formatDbfs(event.peak)}${flags}`
 }
+
+function tagX(tag: LaneTagMarker): number {
+  return x(Math.max(props.window.fromMs, tag.from))
+}
+
+function tagWidth(tag: LaneTagMarker): number {
+  const end = tag.to ?? tag.from + 1000
+  const start = x(Math.max(props.window.fromMs, tag.from))
+  const stop = x(Math.min(props.window.toMs, end))
+  return Math.max(2, stop - start)
+}
+
+function titleForTag(tag: LaneTagMarker): string {
+  const start = formatDateTime(new Date(tag.from).toISOString(), props.timezone)
+  const range =
+    tag.to === null
+      ? start
+      : `${start} 〜 ${formatDateTime(new Date(tag.to).toISOString(), props.timezone)}`
+  const note = tag.note ? ` / ${tag.note}` : ''
+  return `手動タグ「${tag.label}」 / ${range}${note}（主観的な記録）`
+}
 </script>
 
 <template>
@@ -134,9 +155,12 @@ function titleForEvent(event: { id: string; peak: number; flags: string[] }): st
         <span v-if="lane.events.length > 0" class="chip chip-danger">
           イベント {{ lane.events.length }} 件
         </span>
+        <span v-if="lane.tags.length > 0" class="chip chip-tag">
+          タグ {{ lane.tags.length }} 件
+        </span>
       </div>
     </div>
-    <div v-if="lane.points.length === 0" class="empty-state small">
+    <div v-if="lane.points.length === 0 && lane.events.length === 0 && lane.tags.length === 0" class="empty-state small">
       <strong>この期間の計測値はありません</strong>
       期間を広げるか、端末の送信状況を確認してください。
     </div>
@@ -164,6 +188,18 @@ function titleForEvent(event: { id: string; peak: number; flags: string[] }): st
           :height="areaHeight()"
         >
           <title>{{ band.reason === 'gap-flag' ? '欠測フラグ付き区間' : 'データなしの区間' }}</title>
+        </rect>
+
+        <rect
+          v-for="tag in lane.tags"
+          :key="`tag-${tag.id}`"
+          class="tag-band"
+          :x="tagX(tag)"
+          :y="PAD_TOP"
+          :width="tagWidth(tag)"
+          :height="areaHeight()"
+        >
+          <title>{{ titleForTag(tag) }}</title>
         </rect>
 
         <line
@@ -225,6 +261,9 @@ function titleForEvent(event: { id: string; peak: number; flags: string[] }): st
         <span class="legend-item">
           <span class="event-dot" style="display: inline-block; width: 7px; height: 7px; border-radius: 50%"></span>
           突発音イベント（マーカー）
+        </span>
+        <span class="legend-item">
+          <span class="legend-tag" aria-hidden="true"></span>手動タグ（主観的な記録）
         </span>
       </div>
     </template>
