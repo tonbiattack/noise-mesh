@@ -1,5 +1,7 @@
 # Noise Mesh setup (Windows)
 
+> 最短の起動手順は [README の Quick Start](../README.md#quick-start)、日常の使い方は [docs/USAGE.md](USAGE.md) を参照してください。このファイルは開発環境のセットアップと検証手順の記録です。
+
 ## Requirements
 
 - Python 3.11+ (tested with 3.13)
