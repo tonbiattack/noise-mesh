@@ -11,17 +11,19 @@ import TagsView from './components/TagsView.vue'
 import SettingsView from './components/SettingsView.vue'
 import ExportView from './components/ExportView.vue'
 import TimeRangeFilter from './components/TimeRangeFilter.vue'
+import AppIcon from './components/AppIcon.vue'
+import type { IconName } from './icons'
 import { formatDateTime } from './time'
 
 type TabId = 'overview' | 'timeline' | 'events' | 'tags' | 'settings' | 'export'
 
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'timeline', label: 'Timeline' },
-  { id: 'events', label: 'Events' },
-  { id: 'tags', label: 'タグ' },
-  { id: 'settings', label: '設定' },
-  { id: 'export', label: 'Export' },
+const TABS: Array<{ id: TabId; label: string; icon: IconName }> = [
+  { id: 'overview', label: 'Overview', icon: 'overview' },
+  { id: 'timeline', label: 'Timeline', icon: 'timeline' },
+  { id: 'events', label: 'Events', icon: 'events' },
+  { id: 'tags', label: 'タグ', icon: 'tags' },
+  { id: 'settings', label: '設定', icon: 'settings' },
+  { id: 'export', label: 'Export', icon: 'export' },
 ]
 
 const TOKEN_KEY = 'noise-mesh-admin-token'
@@ -119,6 +121,7 @@ onMounted(() => {
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
+        <AppIcon name="brand" :size="22" class="brand-mark" />
         <span class="brand-name">Noise Mesh</span>
         <span class="brand-sub">未校正 dBFS・ローカル計測</span>
       </div>
@@ -132,7 +135,8 @@ onMounted(() => {
           :aria-selected="activeTab === tab.id"
           @click="switchTab(tab.id)"
         >
-          {{ tab.label }}
+          <AppIcon :name="tab.icon" :size="17" />
+          <span>{{ tab.label }}</span>
         </button>
       </nav>
       <div class="topbar-meta">
