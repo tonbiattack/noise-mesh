@@ -66,6 +66,8 @@ describe('App token gate', () => {
     expect(wrapper.text()).toContain('Overview')
     expect(wrapper.text()).toContain('設定')
     expect(wrapper.text()).toContain('Export')
+    expect(wrapper.findAll('.brand svg[aria-hidden="true"]')).toHaveLength(1)
+    expect(wrapper.findAll('.tab svg[aria-hidden="true"]')).toHaveLength(6)
     const authHeaders = fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers).get('Authorization'))
     expect(authHeaders.every((header) => header === 'Bearer secret-token')).toBe(true)
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
